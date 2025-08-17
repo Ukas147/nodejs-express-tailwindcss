@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Todo • Tailwind</title>
+  <link rel="stylesheet" href="/output.css" />
+</head>
+<body class="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 text-slate-800 antialiased">
+  <main class="mx-auto max-w-2xl p-6 sm:p-8">
+    <header class="mb-6 sm:mb-8">
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-sky-500">
+        Minha To-Do List
+      </h1>
+      <p class="mt-1 text-sm text-slate-500">Adicionar, remover e atualizar tarefas. Tudo local (localStorage).</p>
+    </header>
+
+    <section class="rounded-2xl bg-white/80 backdrop-blur shadow-xl ring-1 ring-slate-200 p-4 sm:p-6">
+      <!-- Add -->
+      <form id="form" class="flex flex-col sm:flex-row gap-2">
+        <input id="text" type="text" placeholder="Nova tarefa..."
+               class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-100" />
+        <button class="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-white hover:bg-slate-800 active:scale-[.98]">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          Adicionar
+        </button>
+      </form>
+
+      <!-- Filters / Counter -->
+      <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div id="count" class="text-sm text-slate-500">0 tarefas</div>
+        <div class="inline-flex overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <button data-filter="all" class="filter-btn px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Todas</button>
+          <button data-filter="active" class="filter-btn px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Ativas</button>
+          <button data-filter="done" class="filter-btn px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Concluídas</button>
+        </div>
+      </div>
+
+      <!-- List -->
+      <ul id="list" class="mt-4 space-y-2"></ul>
+
+      <!-- Footer actions -->
+      <div class="mt-4 flex items-center justify-between">
+        <button id="clearDone" class="text-sm text-slate-500 hover:text-slate-700 underline">Limpar concluídas</button>
+        <button id="clearAll" class="text-sm text-red-600 hover:text-red-700 underline">Apagar tudo</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Template -->
+  <template id="item-tpl">
+    <li class="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm transition hover:shadow-md">
+      <button data-action="toggle" aria-label="Concluir" class="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-slate-300 text-white">
+        <svg viewBox="0 0 24 24" class="h-4 w-4 opacity-0" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>
+      </button>
+
+      <span data-role="title" class="flex-1 break-words"></span>
+
+      <div class="flex gap-1 sm:gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+        <button data-action="edit" class="rounded-lg px-2 py-1 text-slate-600 hover:bg-slate-100 hover:text-slate-800" title="Editar">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </button>
+        <button data-action="delete" class="rounded-lg px-2 py-1 text-red-600 hover:bg-red-50" title="Remover">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+        </button>
+      </div>
+    </li>
+  </template>
+
+  <script>
+    const $ = (s, el = document) => el.querySelector(s);
+    const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+    const listEl = $("#list");
+    const form = $("#form");
+    const input = $("#text");
+    const tpl = $("#item-tpl");
+    const countEl = $("#count");
+    const clearDoneBtn = $("#clearDone");
+    const clearAllBtn = $("#clearAll");
+    const filterBtns = $$(".filter-btn");
+
+    let filter = "all"; // all | active | done
+    let todos = JSON.parse(localStorage.getItem("todos") || "[]");
+
+    const persist = () => localStorage.setItem("todos", JSON.stringify(todos));
+
+    const setActiveFilterBtn = () => {
+      filterBtns.forEach(b => b.classList.remove("bg-slate-900","text-white"));
+      const btn = filterBtns.find(b => b.dataset.filter === filter);
+      if (btn) btn.classList.add("bg-slate-900","text-white");
+    };
+
+    const counters = () => {
+      const total = todos.length;
+      const open = todos.filter(t => !t.done).length;
+      countEl.textContent = `${open}/${total} abertas`;
+    };
+
+    const filtered = () => {
+      if (filter === "active") return todos.filter(t => !t.done);
+      if (filter === "done")   return todos.filter(t =>  t.done);
+      return todos;
+    };
+
+    const liClassesDone = (li, done) => {
+      const title = $('[data-role="title"]', li);
+      const toggleBtn = $('[data-action="toggle"]', li);
+      const check = 'opacity-100';
+      const noCheck = 'opacity-0';
+
+      title.classList.toggle("line-through", done);
+      title.classList.toggle("text-slate-400", done);
+      toggleBtn.classList.toggle("bg-emerald-500", done);
+      toggleBtn.classList.toggle("border-emerald-500", done);
+      $("svg", toggleBtn).classList.toggle(check, done);
+      $("svg", toggleBtn).classList.toggle(noCheck, !done);
+    };
+
+    const render = () => {
+      listEl.innerHTML = "";
+      filtered().forEach((t, iFiltered) => {
+        const li = tpl.content.firstElementChild.cloneNode(true);
+
+        $('[data-role="title"]', li).textContent = t.title;
+        liClassesDone(li, t.done);
+
+        li.addEventListener("click", (e) => {
+          const act = e.target.closest("[data-action]")?.dataset.action;
+          if (!act) return;
+
+          const idx = todos.findIndex(x => x.id === t.id);
+
+          if (act === "toggle") {
+            todos[idx].done = !todos[idx].done;
+          }
+          if (act === "edit") {
+            const nv = prompt("Editar tarefa:", todos[idx].title);
+            if (nv && nv.trim()) todos[idx].title = nv.trim();
+          }
+          if (act === "delete") {
+            todos.splice(idx, 1);
+          }
+          persist(); render();
+        });
+
+        listEl.appendChild(li);
+      });
+
+      setActiveFilterBtn();
+      counters();
+    };
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = input.value.trim();
+      if (!title) return;
+      todos.push({ id: Date.now(), title, done: false, createdAt: Date.now() });
+      input.value = "";
+      persist(); render();
+    });
+
+    clearDoneBtn.addEventListener("click", () => {
+      todos = todos.filter(t => !t.done);
+      persist(); render();
+    });
+
+    clearAllBtn.addEventListener("click", () => {
+      if (confirm("Apagar todas as tarefas?")) {
+        todos = [];
+        persist(); render();
+      }
+    });
+
+    filterBtns.forEach(b => b.addEventListener("click", () => { filter = b.dataset.filter; render(); }));
+
+    render();
+  </script>
+</body>
+</html>
